@@ -83,13 +83,16 @@ behaviour. Items marked "decided" are done.
 - Status: to be decided by Nick (the two steps stay; see CLAUDE.md).
 
 ### D12. Matched control with a single BAM (`-T true -I file.bam`)
-- Control BAMs are looked up in the input directory, so with a single BAM they are never
-  found. The pre-run check now reports this as an error.
-- Option: look up controls next to the single BAM, or add an option for a control directory.
-- Status: to be decided by Nick.
+- Control BAMs were looked up in the input directory, so with a single BAM they were never
+  found.
+- Decided and done: `-I` selects BAM files, directories and glob patterns, and matched
+  controls are found by name among the selected BAMs. Select the controls along with the
+  samples (for example `-I plasma/ -I controls/`); the pre-run checks report a control that was
+  not selected.
 
 ### D13. Threads
-- Each of the four callers gets the full thread count (`SLURM_CPUS_PER_TASK`), and SiNVICT
+- Each of the four callers gets the full thread count (`--cpus-per-task` of the job, or
+  `--threads`), and SiNVICT
   starts as many bam-readcount processes, so a sample uses about four times the requested
   CPUs.
 - Option: divide the threads over the callers. This may change the speed, and for some tools
@@ -151,12 +154,13 @@ behaviour. Items marked "decided" are done.
 - **Exit codes that were never checked.** With strict error handling, a non-zero exit of
   OpenCRAVAT (`oc run`), MNVista or a Python helper now stops the sample. If one of them
   returns non-zero although it worked, that call needs an exception.
+- **Slurm resources.** `CircuSNV.sh` no longer sets the job name, CPUs, memory or time; a job
+  without `--cpus-per-task` stops at the start. Check that `--mem` and `--time` are large
+  enough for a full run.
 - **SiNVICT input directory.** SiNVICT reads the bam-readcount directory, which holds both the
   per-chunk files and the merged file. Whether SiNVICT reads every file in it (and so sees
   each position twice) cannot be told from the code. The old and new version behave the same
   here. If it does, `<sample>_SiNVICT_RAW.vcf` would list calls twice; the normalised
   `<sample>_SiNVICT.vcf.gz` is deduplicated (`bcftools norm -d all`).
-- **Flow diagram.** `flowchart_pipeline2.drawio.png` predates the restructuring and may not
-  match every detail; it can only be updated in draw.io.
 - **`raw-data/`.** Each sample gets an empty `raw-data/` directory, as before; the per-tool
   VCFs stay in the sample directory.

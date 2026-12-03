@@ -1,9 +1,14 @@
 # Testing a CircuSNV branch on Nibbler
 
 You need: one small, anonymised input that you ran before with the old pipeline, that run's
-output directory (the reference) and its options (see the settings block in its
-`CircuSNV.out`). Replace `<...>` with your own paths; `<work>` is a directory under your
-group's `/groups/<group>/tmp*/` area, `<install>` is your current CircuSNV installation.
+output directory (the reference) and its options (see the settings block in its Slurm `.out`
+file). Replace `<...>` with your own paths; `<work>` is a directory under your group's
+`/groups/<group>/tmp*/` area, `<install>` is your current CircuSNV installation.
+
+`CircuSNV.sh` sets no Slurm resources: every `sbatch CircuSNV.sh` below needs
+`--job-name=<name> --cpus-per-task=16 --mem=16G --time=<time>` (or your own values) before
+`CircuSNV.sh`. The Slurm output then goes to `<name>.out` and `<name>.err`. The old version
+(`e88243c`) still has its own `#SBATCH` header and writes `CircuSNV.out` and `CircuSNV.err`.
 
 ## Quick test
 
@@ -20,11 +25,11 @@ group's `/groups/<group>/tmp*/` area, `<install>` is your current CircuSNV insta
    add `--pon-indel-match allele` to compare like with like, or leave it out and expect fewer
    indels in `merged_vcfs.txt` and later files.
 7. Check without running: `bash CircuSNV.sh --dry-run <options of the reference run> -O <work>/new_output`
-8. Run: `sbatch CircuSNV.sh <options of the reference run> -O <work>/new_output`
-9. Follow it with `squeue -u $USER`; when it is gone, read `tail -n 30 CircuSNV.out CircuSNV.err`
+8. Run: `sbatch --job-name=test_new <resources> CircuSNV.sh <options of the reference run> -O <work>/new_output`
+9. Follow it with `squeue -u $USER`; when it is gone, read `tail -n 30 test_new.out test_new.err`
 10. Compare: `env/bin/python3 tests/nibbler/compare_outputs.py <reference_output> <work>/new_output`
 11. Report back: the `Result:` line and the table of the comparison, the exit status, and the
-    last lines of `CircuSNV.err`. Never paste sample names, patient numbers, VCF or Excel
+    last lines of the `.err` file. Never paste sample names, patient numbers, VCF or Excel
     content, or the output of `--no-mask`/`--show-records`.
 
 `Result: IDENTICAL` means the new version reproduces the reference. If `python3` is not found
@@ -42,7 +47,7 @@ A reference run of the production pipeline shows the records that are now remove
 should report 0 (exit status 0). With `--mnv-flank-regions`, check the MNV input against
 `<output>/.circusnv/regions/mnv.bed` instead: records in the flanks are then expected outside
 the panel BED. The run log lists per sample and tool how many calls were removed
-(`grep 'record(s) removed' CircuSNV.out`). Compared with a reference run, `compare_outputs.py`
+(`grep 'record(s) removed' <job-name>.out`). Compared with a reference run, `compare_outputs.py`
 then shows fewer records in the per-tool VCFs, `isec/`, `mnvcalling/` and possibly the final
 list: those are the calls outside the panel.
 
