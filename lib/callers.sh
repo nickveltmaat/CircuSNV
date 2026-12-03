@@ -3,9 +3,22 @@
 # Sourced by CircuSNV.sh; uses its global settings.
 #
 # Each caller takes <input.bam> <output_dir> <regions.bed> and writes <sample>_<Tool>_RAW.vcf
-# (strand-bias filtered), <sample>_<Tool>.vcf.gz (+ .csi, all filters, normalised, restricted
-# to the panel) and copies its unfiltered intermediate VCF into <output_dir>/mnvcalling for MNV
-# calling. <regions.bed> is where the caller looks; with MNV flanking it is wider than the panel.
+# (strand-bias filtered) and <sample>_<Tool>.vcf.gz (+ .csi, all filters, normalised, restricted
+# to the panel). When the sample builds its own MNV input (KEEP_MNV_INPUT=true, set per sample
+# by run_tumor_sample), it also copies its unfiltered intermediate VCF into
+# <output_dir>/mnvcalling. <regions.bed> is where the caller looks; with MNV flanking it is wider
+# than the panel.
+
+# Copy unfiltered caller output into <output_dir>/mnvcalling, only when the sample builds its own
+# MNV input: not for a follow-up sample (it reuses its baseline's MNVs), not with -H false and
+# not for the normals of the panel of normals (KEEP_MNV_INPUT unset).
+# Usage: copy_mnv_input <output_dir> <file>...
+copy_mnv_input() {
+  local out=$1
+  shift
+  [[ "${KEEP_MNV_INPUT:-false}" == "true" ]] || return 0
+  cp "$@" "$out/mnvcalling"
+}
 
 # Normalize, atomize, restrict to the panel, compress and index a filtered VCF. Writes
 # <output_vcf>.gz (+ .csi). Normalisation can move a record to the edge of a region, so the
@@ -39,7 +52,7 @@ Vardict() { #1: Input .bam file   #2 Output folder   #3 Regions BED
     bcftools filter -O v -i "(FORMAT/ALD[0:0]/FORMAT/ALD[0:1]) >= ${SB} & (FORMAT/ALD[0:0]/FORMAT/ALD[0:1]) <= ${SBU} & (INFO/ODDRATIO[0]) > 0 & INFO/PMEAN < 67" \
     "$out/${base_name}_VarDict_RAW_inter.vcf" 2>/dev/null > "$out/${base_name}_VarDict_RAW.vcf"
 
-    bgzip -c "$out/${base_name}_VarDict_RAW.vcf" > "$out/${base_name}_VarDict_inter.vcf.gz" && bcftools index -f "$out/${base_name}_VarDict_inter.vcf.gz" && cp "$out/${base_name}_VarDict_inter.vc"* "$out/mnvcalling"
+    bgzip -c "$out/${base_name}_VarDict_RAW.vcf" > "$out/${base_name}_VarDict_inter.vcf.gz" && bcftools index -f "$out/${base_name}_VarDict_inter.vcf.gz" && copy_mnv_input "$out" "$out/${base_name}_VarDict_inter.vc"*
     bcftools filter -O z -i "FORMAT/DP > ${RDP} & FORMAT/AF > ${VAF} & FORMAT/VD > ${MRD}" "$out/${base_name}_VarDict_inter.vcf.gz" > "$out/${base_name}_VarDict_inter2.vcf.gz" && \
     process_vcf "$out/${base_name}_VarDict_inter2.vcf.gz" "$out/${base_name}_VarDict.vcf" "$base_name VarDict"
     # Only VarDict's own intermediates: the callers run in parallel in the same directory
@@ -63,7 +76,7 @@ Mutect2() { #1: Input .bam file    #2: Output folder    #3 Regions BED
     gatk FilterMutectCalls --QUIET --verbosity ERROR --create-output-variant-index false --min-allele-fraction 0.00000000001 -R "$Reference" -V "$out/${base_name}_Mutect2_RAW.vcf" -O "$out/${base_name}_M2_Fstats1.vcf"
     bcftools filter -O v -i "(FORMAT/SB[0:2]/FORMAT/SB[0:3]) >= ${SB} & (FORMAT/SB[0:2]/FORMAT/SB[0:3]) <= ${SBU}" "$out/${base_name}_M2_Fstats1.vcf" > "$out/${base_name}_M2_Fstats.vcf"
 
-    grep -v '^##contig=<ID=chrUn\|^##contig=<ID=HLA' "$out/${base_name}_M2_Fstats.vcf" | grep -v '_alt' | grep -v '_random' > "$out/${base_name}_M2_F2stats.vcf" && cp "$out/${base_name}_M2_F2stats.vc"* "$out/mnvcalling"
+    grep -v '^##contig=<ID=chrUn\|^##contig=<ID=HLA' "$out/${base_name}_M2_Fstats.vcf" | grep -v '_alt' | grep -v '_random' > "$out/${base_name}_M2_F2stats.vcf" && copy_mnv_input "$out" "$out/${base_name}_M2_F2stats.vc"*
     bcftools filter -O z -i "FORMAT/DP > ${RDP} & FORMAT/AF > ${VAF} & FORMAT/AD[0:1] > ${MRD}" "$out/${base_name}_M2_F2stats.vcf" > "$out/${base_name}M2_F3stats.vcf.gz" && \
     process_vcf "$out/${base_name}M2_F3stats.vcf.gz" "$out/${base_name}_Mutect2.vcf" "$base_name Mutect2"
 
@@ -118,7 +131,7 @@ Lofreq() { #1: Input .bam file    #2: Output folder    #3 Regions BED
     bgzip -c "$out/${base_name}_LoFreq_RAW.vcf" \
       > "$out/${base_name}_LoFreq_inter.vcf.gz" && \
     bcftools index -f "$out/${base_name}_LoFreq_inter.vcf.gz" && \
-    cp "$out/${base_name}_LoFreq_inter.vcf."* "$out/mnvcalling" && \
+    copy_mnv_input "$out" "$out/${base_name}_LoFreq_inter.vcf."* && \
 
     # 5) final DP+AF+MRD filter
     bcftools filter -O z \
@@ -198,7 +211,7 @@ Sinvict() { #1: Input .bam file    #2: Output folder    #3 Regions BED
     bcftools filter -O v -i "(FORMAT/MSB[0:0]/FORMAT/MSB[0:1]) >= ${SB} & (FORMAT/MSB[0:0]/FORMAT/MSB[0:1]) <= ${SBU}" "$out/${base_name}_SiNVICT_inter_RAW1.vcf" > "$out/${base_name}_SiNVICT_RAW.vcf"
     bgzip -c "$out/${base_name}_SiNVICT_RAW.vcf" > "$out/${base_name}_SiNVICT_inter_RAW.vcf.gz"
 
-    bcftools index -f "$out/${base_name}_SiNVICT_inter_RAW.vcf.gz" && cp "$out/${base_name}_SiNVICT_inter_RAW.vc"* "$out/mnvcalling"
+    bcftools index -f "$out/${base_name}_SiNVICT_inter_RAW.vcf.gz" && copy_mnv_input "$out" "$out/${base_name}_SiNVICT_inter_RAW.vc"*
 
     bcftools filter -O z -i "FORMAT/DP > ${RDP} & FORMAT/VAF > ${VAF} & FORMAT/MDP > ${MRD}" "$out/${base_name}_SiNVICT_inter_RAW.vcf.gz" > "$out/${base_name}_SiNVICT_inter3.vcf.gz" && \
     process_vcf "$out/${base_name}_SiNVICT_inter3.vcf.gz" "$out/${base_name}_SiNVICT.vcf" "$base_name SiNVICT"

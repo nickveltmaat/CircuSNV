@@ -12,10 +12,17 @@ run_tumor_sample() {
   local pid_vardict pid_mutect2 pid_lofreq pid_sinvict
   local status_vardict status_mutect2 status_lofreq status_sinvict
   local MUTS matched_control annotate_input
+  # Read by the callers started below: they copy their unfiltered VCFs into mnvcalling/ only
+  # when this sample builds its own MNV input (not for a follow-up, not with -H false)
+  local KEEP_MNV_INPUT
+  KEEP_MNV_INPUT=$(needs_mnv_input "$samplename")
 
   echo -e "\nProcessing sample $samplename\n"
   mkdir -p "$sample_dir"
   mkdir -p "$sample_dir/mnvcalling"
+  if [[ "$MNV" == "true" && "$KEEP_MNV_INPUT" != "true" ]]; then
+    echo "Follow-up sample: MNV calling reuses the baseline's MNVs, so the unfiltered caller VCFs are not copied to mnvcalling/"
+  fi
 
   ensure_bam_index "$bam_file" "$MODULE_SAMTOOLS"
 

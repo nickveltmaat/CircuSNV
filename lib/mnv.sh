@@ -2,6 +2,23 @@
 # Multi-nucleotide variant (MNV) input generation and MNVista calls.
 # Sourced by CircuSNV.sh; uses its global settings.
 
+# Print the timepoint of a sample in the crosslink table (baseline, follow-up, ...), or nothing.
+sample_timepoint() {
+  [[ -n "${CrosslinkTable:-}" && -f "$CrosslinkTable" ]] || return 0
+  awk -v sample="$1" '$1 == sample {print $2; exit}' "$CrosslinkTable"
+}
+
+# Print 'true' when a sample builds its own MNV input from the unfiltered caller VCFs: with
+# -H true, every sample except a follow-up, which only reuses the MNVs of its baseline.
+# Otherwise print 'false': the callers then do not copy their VCFs into mnvcalling/.
+needs_mnv_input() {
+  if [[ "$MNV" == "true" && "$(sample_timepoint "$1")" != "follow-up" ]]; then
+    echo true
+  else
+    echo false
+  fi
+}
+
 # Normalize and atomize one tool's unfiltered VCF for MNV calling and restrict it to the MNV
 # regions; keeps the plain VCF and writes a compressed, indexed copy next to it.
 # Usage: normalize_for_mnv <output.vcf> <label for the log> <input.vcf.gz>
