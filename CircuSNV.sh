@@ -1,13 +1,11 @@
 #!/bin/bash
-#SBATCH --job-name=CircuSNV
-#SBATCH --output="CircuSNV.out"
-#SBATCH --error="CircuSNV.err"
-#SBATCH --time=159:59:00
-#SBATCH --mem=16gb
+#SBATCH --output=%x.out
+#SBATCH --error=%x.err
 #SBATCH --nodes=1
-#SBATCH --cpus-per-task=16
 #SBATCH --get-user-env
 #SBATCH --export=NONE
+# No resource defaults: give --job-name, --cpus-per-task, --mem and --time to sbatch. The
+# Slurm output and error files are named after the job (%x), in the submit directory.
 
 # Stop on errors, on unset variables and on failures inside pipelines.
 set -euo pipefail

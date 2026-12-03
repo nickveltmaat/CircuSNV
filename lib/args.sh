@@ -29,8 +29,8 @@ set_default_options() {
   DRY_RUN="false"
   RESUME="false"
   CLEANUP="false"
-  # Number of threads: from SLURM_CPUS_PER_TASK when running under Slurm
-  THREADS=${SLURM_CPUS_PER_TASK:-12}
+  # Number of threads; empty: SLURM_CPUS_PER_TASK under Slurm, else 12 (see validate_args)
+  THREADS=""
 }
 
 circusnv_version() {
@@ -102,6 +102,11 @@ Run:
       --version                show the version and exit
 
 Relative paths are taken from the directory the pipeline is started from.
+
+CircuSNV.sh sets no Slurm resources; give them to sbatch, for example:
+  sbatch --job-name=my_run --cpus-per-task=16 --mem=16G --time=7-00:00:00 \\
+    CircuSNV.sh -I 'bams/*/*.bam' -R hg38.fasta -L panel.bed -O results/
+The Slurm output goes to <job-name>.out and <job-name>.err in the submit directory.
 EOF
 }
 
@@ -252,6 +257,14 @@ validate_args() {
   is_int "$MRD" || errors+=("-M/--min-alt-reads must be a whole number (got '$MRD')")
   { is_number "$SB" && ! in_range "$SB" 0 0; } || errors+=("-S/--strand-bias must be a number above 0 (got '$SB')")
   { is_number "$PRIOR" && in_range "$PRIOR" 0 1; } || errors+=("-B/--mnv-prior must be a number between 0 and 1 (got '$PRIOR')")
+  if [[ -z "$THREADS" ]]; then
+    # CircuSNV.sh has no Slurm resource defaults: a job without --cpus-per-task gets the
+    # cluster's default of one CPU, and would otherwise start 12 threads per tool on it
+    if [[ -n "${SLURM_JOB_ID:-}" && -z "${SLURM_CPUS_PER_TASK:-}" ]]; then
+      errors+=("running under Slurm without --cpus-per-task: give it to sbatch (for example --cpus-per-task=16), or set --threads")
+    fi
+    THREADS=${SLURM_CPUS_PER_TASK:-12}
+  fi
   { is_int "$THREADS" && (( THREADS >= 1 )); } || errors+=("--threads must be a whole number of at least 1 (got '$THREADS')")
   is_int "$MNV_FLANK_BP" || errors+=("--mnv-flank-bp must be a whole number (got '$MNV_FLANK_BP')")
   if [[ -n "$MNV_FLANK_REGIONS" ]]; then
