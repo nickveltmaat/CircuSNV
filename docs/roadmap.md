@@ -16,7 +16,7 @@ do. Remove an item when it is merged.
   `git pull`.
 - **Extend `.gitignore`** with the files that live in the installation directory but are not
   in git: `env/`, `MNVista`, `MNV_PoN_No_overlap_new.txt`, `hg38_genome.UNMET_bin10bp.bed`,
-  `PoN/`, `CircuSNV.out`, `CircuSNV.err`, and test output directories (`new_output*/`,
+  `PoN/`, the Slurm logs (`*.out`, `*.err`), and test output directories (`new_output*/`,
   `old_output*/`). The repository is public: a `git add .` on the cluster must not pick them up.
 
 ## Features

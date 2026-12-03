@@ -32,9 +32,9 @@ add_matched_control_metrics() {
   )
   [[ -z "$matched_control" ]] && { echo "ERROR: no matched_control for $samplename" >&2; return 1; }
 
-  # control BAM path
-  ctrl="${Inputbam%/}/${matched_control}.bam"
-  [[ ! -f "$ctrl" ]] && { echo "ERROR: control BAM not found: $ctrl" >&2; return 1; }
+  # control BAM: found by name among the BAMs selected with -I
+  ctrl=$(bam_for_sample "$matched_control")
+  [[ -n "$ctrl" && -f "$ctrl" ]] || { echo "ERROR: matched control $matched_control is not among the BAMs selected with -I" >&2; return 1; }
 
   # ensure BAM index exists (create if necessary)
   if [[ ! -f "${ctrl}.bai" && ! -f "${ctrl%.bam}.bai" ]]; then
