@@ -23,7 +23,7 @@ set_default_options() {
   OutputDir="./output"
   Reference=""
   Listregions=""
-  Inputbam=""
+  INPUT_ARGS=()        # -I values: BAM files, directories or glob patterns (see lib/inputs.sh)
   CONFIG_FILE=""
   SKIP_CHECKS="false"
   DRY_RUN="false"
@@ -45,11 +45,14 @@ print_help() {
   cat <<EOF
 CircuSNV $(circusnv_version) - somatic SNV/indel calling in cfDNA without matched controls
 
-Usage: CircuSNV.sh -I <bam_or_dir> -R <reference.fasta> -L <regions.bed> [options]
-       sbatch CircuSNV.sh -I <bam_or_dir> -R <reference.fasta> -L <regions.bed> [options]
+Usage: CircuSNV.sh -I <bams> -R <reference.fasta> -L <regions.bed> [options]
+       sbatch [sbatch options] CircuSNV.sh -I <bams> -R <reference.fasta> -L <regions.bed> [options]
 
 Required:
-  -I, --input PATH             BAM file, or directory with BAM files
+  -I, --input PATH...          BAM file, directory with BAM files, or a glob pattern such as
+                               'runs/*/*.bam' (quoted, or expanded by the shell); may be given
+                               more than once. Sample names (file names without .bam) must
+                               be unique.
   -R, --reference FILE         reference FASTA (hg38)
   -L, --regions FILE           BED file with target regions
 
@@ -149,13 +152,24 @@ parse_args() {
       set -- "$opt" "$val" "${@:2}"
     fi
     case "$opt" in
+      -I|--input)
+        [[ $# -ge 2 ]] || die_usage "option $opt needs a value"
+        INPUT_ARGS+=("$2")
+        shift 2
+        # Further paths up to the next option: a glob pattern that the shell expanded
+        while [[ $# -gt 0 && "$1" != -* ]]; do
+          INPUT_ARGS+=("$1")
+          shift
+        done
+        continue
+        ;;
       -h|--help) print_help; exit 0;;
       --version) echo "CircuSNV $(circusnv_version)"; exit 0;;
       --skip-checks) SKIP_CHECKS="true"; shift; continue;;
       --dry-run) DRY_RUN="true"; shift; continue;;
       --resume) RESUME="true"; shift; continue;;
       --cleanup) CLEANUP="true"; shift; continue;;
-      -I|--input|-R|--reference|-L|--regions|-V|--min-vaf|-D|--min-depth|-C|--min-callers|\
+      -R|--reference|-L|--regions|-V|--min-vaf|-D|--min-depth|-C|--min-callers|\
       -P|--pon|-Q|--min-base-quality|-M|--min-alt-reads|-S|--strand-bias|-H|--mnv|\
       -B|--mnv-prior|-X|--crosslink-table|-T|--matched-control|-U|--unmet|-O|--output|\
       --pon-indel-match|--mnv-pon|--mnv-flank-regions|--mnv-flank-bp|--threads|--config)
@@ -167,7 +181,6 @@ parse_args() {
       *) die_usage "unexpected argument: $opt";;
     esac
     case "$opt" in
-      -I|--input) Inputbam=$val;;
       -R|--reference) Reference=$val;;
       -L|--regions) Listregions=$val;;
       -V|--min-vaf) VAF=$val;;
@@ -193,9 +206,9 @@ parse_args() {
   done
 }
 
-# Remove trailing slashes from directory arguments, so paths are built the same way everywhere.
+# Remove trailing slashes from directory arguments, so paths are built the same way everywhere
+# (the -I values are handled by resolve_inputs).
 normalize_args() {
-  [[ "$Inputbam" != "/" ]] && Inputbam=${Inputbam%/}
   [[ "$OutputDir" != "/" ]] && OutputDir=${OutputDir%/}
   [[ -n "$PoN" && "$PoN" != "/" ]] && PoN=${PoN%/}
   return 0
@@ -210,16 +223,17 @@ in_range() { awk -v x="$1" -v lo="$2" -v hi="$3" 'BEGIN { exit !(x + 0 >= lo + 0
 validate_args() {
   local errors=()
 
-  [[ -n "$Inputbam" ]] || errors+=("-I/--input is required")
   [[ -n "$Reference" ]] || errors+=("-R/--reference is required")
   [[ -n "$Listregions" ]] || errors+=("-L/--regions is required")
 
-  if [[ -n "$Inputbam" && ! -e "$Inputbam" ]]; then
-    errors+=("input not found: $Inputbam")
-  elif [[ -f "$Inputbam" && "$Inputbam" != *.bam ]]; then
-    errors+=("input file is not a .bam file: $Inputbam")
-  elif [[ -d "$Inputbam" ]] && ! compgen -G "$Inputbam/*.bam" >/dev/null; then
-    errors+=("input directory contains no .bam files: $Inputbam")
+  if (( ${#INPUT_ARGS[@]} == 0 )); then
+    errors+=("-I/--input is required")
+  else
+    resolve_inputs
+    errors+=(${INPUT_PROBLEMS[@]+"${INPUT_PROBLEMS[@]}"})
+    if (( ${#INPUT_PROBLEMS[@]} == 0 && ${#INPUT_BAMS[@]} == 0 )); then
+      errors+=("-I/--input selects no .bam files")
+    fi
   fi
   [[ -z "$Reference" || -f "$Reference" ]] || errors+=("reference FASTA not found: $Reference")
   [[ -z "$Listregions" || -f "$Listregions" ]] || errors+=("regions BED not found: $Listregions")

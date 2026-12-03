@@ -209,60 +209,32 @@ set_aside_incomplete_sample() {
   echo "Unfinished output of $name from an earlier run moved to $target"
 }
 
-# Print the sample names from the crosslink table in processing order: the baselines first,
-# then the follow-ups (each deduplicated, first occurrence kept; controls are not processed).
-crosslink_sample_order() {
-  awk -F $'\t' 'NR>1 && $2=="baseline" && !seen[$1]++{print $1}' "$CrosslinkTable"
-  awk -F $'\t' 'NR>1 && $2=="follow-up" && !seen[$1]++{print $1}' "$CrosslinkTable"
-}
-
-# Print the BAM files to process, one per line, in processing order: a single BAM, all BAMs
-# in a directory, or (with a crosslink table) the baselines first and then the follow-ups.
-list_sample_bams() {
-  local s bam
-  if [[ -d "$Inputbam" ]]; then
-    if [[ -n "${CrosslinkTable:-}" && -f "$CrosslinkTable" ]]; then
-      while IFS= read -r s; do
-        echo "$Inputbam/${s}.bam"
-      done < <(crosslink_sample_order)
-    else
-      for bam in "$Inputbam"/*.bam; do
-        echo "$bam"
-      done
-    fi
-  elif [[ -f "$Inputbam" ]]; then
-    echo "$Inputbam"
-  fi
-}
-
 # Process every sample in order.
 run_samples() {
   local bam
-  local bams=()
+  local bams=() skipped=()
 
   mkdir -p "$OutputDir"
 
-  if [[ -d "$Inputbam" ]]; then
-    if [[ -n "${CrosslinkTable:-}" && -f "$CrosslinkTable" ]]; then
-      echo "Using CrosslinkTable: processing baselines --> follow-ups (controls ignored)"
-    else
-      echo "No CrosslinkTable: processing all BAMs in '$Inputbam'"
-    fi
-  elif [[ ! -f "$Inputbam" ]]; then
-    echo "Invalid Inputbam: $Inputbam" >&2
-    usage
-  fi
-
   mapfile -t bams < <(list_sample_bams)
+  if [[ -n "${CrosslinkTable:-}" && -f "$CrosslinkTable" ]]; then
+    echo "Using CrosslinkTable: processing ${#bams[@]} sample(s), baselines --> follow-ups"
+    mapfile -t skipped < <(selected_not_in_table)
+    if (( ${#skipped[@]} )); then
+      echo "Selected BAMs that are not a baseline or follow-up in the table (not processed): ${skipped[*]}"
+    fi
+  else
+    echo "No CrosslinkTable: processing all ${#bams[@]} selected BAM(s) as tumor samples"
+  fi
 
   if [[ ${#bams[@]} -eq 0 ]]; then
     echo "Warning: no samples to process"
     return 0
   fi
-  if [[ -n "${CrosslinkTable:-}" && -f "$CrosslinkTable" && -d "$Inputbam" ]]; then
-    echo -e "\nSamples order ="
-    crosslink_sample_order
-  fi
+  echo -e "\nSamples order ="
+  for bam in "${bams[@]}"; do
+    basename "$bam" .bam
+  done
 
   local name status
   local failed=() finished=()
@@ -315,6 +287,13 @@ print_run_plan() {
     echo "Panel of normals: generate from $(compgen -G "$PoN/*.bam" | wc -l) normal BAM(s) in $PoN, work directory $PON_DIR"
   else
     echo "Panel of normals: pre-made blacklist $PoN, work directory $PON_DIR"
+  fi
+
+  echo -e "\nInput: ${#INPUT_BAMS[@]} BAM file(s) selected with -I"
+  local skipped=()
+  mapfile -t skipped < <(selected_not_in_table)
+  if (( ${#skipped[@]} )); then
+    echo "Not a baseline or follow-up in the crosslink table, so not processed: ${skipped[*]}"
   fi
 
   echo -e "\nSamples (${#bams[@]}), in processing order:"

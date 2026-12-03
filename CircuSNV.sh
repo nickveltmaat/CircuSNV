@@ -44,7 +44,7 @@ if [[ -z "${CIRCUSNV_HOME:-}" ]] && ! CIRCUSNV_HOME=$(locate_home); then
   exit 1
 fi
 
-for module in config args common checks regions callers filters annotate mnv pon samples; do
+for module in config args common inputs checks regions callers filters annotate mnv pon samples; do
   source "$CIRCUSNV_HOME/lib/$module.sh"
 done
 
@@ -68,7 +68,7 @@ Installation: $CIRCUSNV_HOME
 Threads: $THREADS
 
 Settings:
-Input bam(s): $Inputbam
+Input bam(s): ${INPUT_ARGS[*]} (${#INPUT_BAMS[@]} BAM file(s))
 Reference: $Reference
 Panel: $Listregions
 Minimum VAF: $VAF

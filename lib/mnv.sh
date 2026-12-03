@@ -108,13 +108,13 @@ mnv_calling() {
           matched_control=$(awk -F $'\t' -v s="$samplename" '$1==s{gsub(/\r/,"",$4); print $4; exit}' "$CrosslinkTable")
           if [[ -n "$matched_control" ]]; then
             echo "MNV input: Running MNVista on baseline tumor MNVs in matched control ${matched_control}"
-            ctrl="${Inputbam%/}/${matched_control}.bam"
+            ctrl=$(bam_for_sample "$matched_control")
             matched_output="$OutputDir/$samplename/mnvcalling/results/matched_control"
             mkdir -p "$matched_output"
-            if [[ -f "$ctrl" ]]; then
+            if [[ -n "$ctrl" && -f "$ctrl" ]]; then
               "$MNVISTA" "$ctrl" "$OutputDir/$samplename/mnvcalling/results/results.vcf" "$matched_output" -T 12 -M 6 -R 100 -F 0 -J 0 -S 10 -N 3 -B 0.95 -P "$PRIOR" -K true
             else
-              echo "WARNING: matched control BAM not found: $ctrl — skipping MNVista"
+              echo "WARNING: matched control $matched_control is not among the BAMs selected with -I — skipping MNVista"
             fi
           else
             echo "No matched control for sample $samplename — skipping matched MNV analysis"
