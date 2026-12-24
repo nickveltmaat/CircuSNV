@@ -20,9 +20,10 @@ output/
 tmp/
 
 # Installation directory on the cluster: resources, PoN work directory, Slurm logs, test output
-env/
-PoN/
-MNVista
+# (no slash at the end: on the cluster these can be symbolic links)
+/env
+/PoN
+/MNVista
 MNV_PoN*.txt
 *.tdf
 *.out
