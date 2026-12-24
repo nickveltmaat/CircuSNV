@@ -49,11 +49,15 @@ unmet_filter() {
   # 1) Make sure the UNMET.bed exists
   if [[ ! -f "$bed_file" ]]; then
     echo "UNMET is true and $bed_file not found — downloading + converting…"
+    # Written under another name first: variants without a score are kept, so a half file would
+    # switch the filter off for part of the genome without an error
     wget -q -O "$tmp_bed_tdf" "$UNMET_URL_BASE/$(basename "$tmp_bed_tdf")"
     (
       load_module "$MODULE_IGV"
-      igvtools tdftobedgraph "$tmp_bed_tdf" "$bed_file" 2>/dev/null
+      igvtools tdftobedgraph "$tmp_bed_tdf" "$bed_file.partial"
     )
+    [[ -s "$bed_file.partial" ]] || { echo "ERROR: no UNMET scores in the converted file" >&2; return 1; }
+    mv "$bed_file.partial" "$bed_file"
     echo "UNMET: created $bed_file"
   fi
 
