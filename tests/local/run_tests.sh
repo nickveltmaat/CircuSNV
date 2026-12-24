@@ -138,6 +138,8 @@ for d, vaf in (('A', 0.1), ('B', 0.2)):
     w.active.append(['chr1', 100, 'https://example.org/rs1', vaf]); w.save(d + '/S/f.xlsx')
 PY
       python3 "$CIRCUSNV_HOME/tests/nibbler/compare_outputs.py" A B | tail -n 1;;
+    compare_empty)
+      mkdir -p A B; python3 "$CIRCUSNV_HOME/tests/nibbler/compare_outputs.py" A B | tail -n 1;;
     *) echo "unknown case $1"; return 1;;
   esac
 }
@@ -230,6 +232,7 @@ expect contig_other         "ID=chr2 ID=chrX ID=chrM" "VCF header: contigs other
 expect merge_pon            "chr1	100	A	G	SV-M2-LF-VD:1111_AF:0.1_DP:100_MRD:10" "merging the metrics of the callers"
 expect merge_nothing_left   "empty list" "merging: no variant left after the PoN"
 expect compare_url_row      "Result: DIFFERENT" "compare_outputs: a variant row with a URL is compared"
+expect compare_empty        "Result: ERROR (no files*" "compare_outputs: two empty directories are not IDENTICAL"
 
 wait || true
 passed=0

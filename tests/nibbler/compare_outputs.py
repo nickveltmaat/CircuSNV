@@ -373,6 +373,9 @@ def main(argv):
     if errors:
         print('\nResult: ERROR (%d file(s) could not be compared)' % len(errors))
         return 2
+    if not sum(row['same'] + row['differ'] for row in stats.values()) and not only_in_a + only_in_b:
+        print('\nResult: ERROR (no files to compare; did the runs produce any output?)')
+        return 2
     if differing or only_in_a or only_in_b:
         print('\nResult: DIFFERENT')
         return 1
