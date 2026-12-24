@@ -61,12 +61,13 @@ unmet_filter() {
     echo "UNMET: created $bed_file"
   fi
 
-  # 2) Attach UNMET scores
+  # 2) Attach UNMET scores. The scores are a BED file (0-based, end not included), so a variant
+  # at VCF position p is the interval p-1 to p.
   echo "[$samp] $label: variants before = $(wc -l < "$curr_file")"
   (
     load_module "$MODULE_BEDTOOLS"
     bedtools intersect -a <(
-      awk 'BEGIN{FS=OFS="\t"} { print $1, $2, $2+1, $0 }' "$curr_file"
+      awk 'BEGIN{FS=OFS="\t"} { print $1, $2-1, $2, $0 }' "$curr_file"
     ) -b "$bed_file" -loj \
     | awk -v OFS="\t" -v th="$threshold" '
         {
