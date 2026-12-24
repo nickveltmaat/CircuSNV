@@ -127,6 +127,10 @@ run_case() {
     contig_other)
       printf 'chrM\t5\tA\tG\t1001\nchr2\t5\tA\tG\t1001\nchrX\t5\tA\tG\t1001\n' > sites.txt
       python3 "$CIRCUSNV_HOME/scripts/isec_to_vcf.py" sites.txt o.vcf FALSE; grep -o 'ID=[^>]*' o.vcf | paste -sd' ' -;;
+    finish_pon)       pon_case 'chr1\t30\tA\tT\t11\n';;
+    finish_pon_empty) pon_case '';;
+    finish_pon_none)  : > none; for f in BLACKLIST_combined PoN_Sinvict PoN_Mutect2 PoN_Lofreq PoN_Vardict; do cp none $f.txt; done
+      python3 "$CIRCUSNV_HOME/scripts/finish_pon.py" 20 . && echo "$(wc -c < BLACKLIST_combined_complete.txt) bytes";;
     merge_pon)      merge_case 'chr1\t100\tA\tG\t10\n';;
     merge_nothing_left) merge_case '';;
     compare_url_row)
@@ -142,6 +146,17 @@ PY
       mkdir -p A B; python3 "$CIRCUSNV_HOME/tests/nibbler/compare_outputs.py" A B | tail -n 1;;
     *) echo "unknown case $1"; return 1;;
   esac
+}
+
+# finish_pon.py with two normals; $1 = the variants of LoFreq in the normals
+pon_case() {
+  printf 'chrX\t10\tA\tG\t0101\nchr2\t20\tA\tAG\t0101\n' > BLACKLIST_combined.txt
+  printf 'chr10\t5\tC\tT\t10\n' > PoN_Sinvict.txt
+  printf 'chr2\t20\tA\tAG\t11\n' > PoN_Mutect2.txt
+  printf 'chr2\t20\tA\tAG\t11\nchrX\t10\tA\tG\t11\n' > PoN_Vardict.txt
+  printf "$1" > PoN_Lofreq.txt
+  python3 "$CIRCUSNV_HOME/scripts/finish_pon.py" 20 .
+  tr '\t' ':' < BLACKLIST_combined_complete.txt | paste -sd' ' -
 }
 
 # merge_variants.py in 'pon' mode: one variant called by all tools; $1 = what the PoN left over
@@ -229,6 +244,9 @@ expect table_no_header      "*header*" "crosslink table without a header line is
 expect table_no_baseline    "*S1*B9*" "crosslink table: a follow-up without its baseline is reported"
 expect sinvict_vaf          "0.0014" "SiNVICT: the VAF is not rounded to 0.1%"
 expect contig_other         "ID=chr2 ID=chrX ID=chrM" "VCF header: contigs other than chr1-22, X and Y"
+expect finish_pon           "chr1:30:A:T:0010 chr2:20:A:AG:0101 chr10:5:C:T:1000 chrX:10:A:G:0101" "PoN: variants of a single tool are added"
+expect finish_pon_empty     "chr2:20:A:AG:0101 chr10:5:C:T:1000 chrX:10:A:G:0101" "PoN: a tool without calls in the normals"
+expect finish_pon_none      "0 bytes" "PoN: no variants at all"
 expect merge_pon            "chr1	100	A	G	SV-M2-LF-VD:1111_AF:0.1_DP:100_MRD:10" "merging the metrics of the callers"
 expect merge_nothing_left   "empty list" "merging: no variant left after the PoN"
 expect compare_url_row      "Result: DIFFERENT" "compare_outputs: a variant row with a URL is compared"
