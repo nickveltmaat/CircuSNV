@@ -47,6 +47,17 @@ and output files are unchanged unless listed under "Behaviour changes" or "Fixes
 - `--mnv-pon` sets the MNV panel of normals (see "Behaviour changes").
 - `--pon-indel-match position|allele` chooses how the PoN filter matches indels (see
   "Behaviour changes"); the settings block shows the value.
+- `-I` accepts BAM files, directories and glob patterns (quoted, or expanded by the shell),
+  and can be given more than once, so samples can be selected across directories. Sample
+  names must be unique. Without `-X` every selected BAM is a tumor sample; with `-X` every
+  baseline and follow-up of the table must be selected, and other selected BAMs are skipped.
+  Matched controls are found by name among the selected BAMs, so `-T true` no longer needs a
+  directory as `-I`.
+- `CircuSNV.sh` no longer sets Slurm resources (job name, CPUs, memory, time): give them to
+  `sbatch`. The Slurm output goes to `<job-name>.out` and `<job-name>.err` instead of
+  `CircuSNV.out` and `CircuSNV.err`. A Slurm job without `--cpus-per-task` (and without
+  `--threads`) stops at the start instead of running 12 threads per tool on one CPU.
+- The README was rewritten, with the workflow as a diagram; the old flow chart image is gone.
 - `--mnv-flank-regions PATTERN` and `--mnv-flank-bp INT` (default 200): with `-H true`, the
   regions whose last BED column matches the pattern are extended for calling and the MNV
   input, so MNVista also sees variants in their flanks; the main results stay inside the
@@ -74,6 +85,9 @@ and output files are unchanged unless listed under "Behaviour changes" or "Fixes
 ### Efficiency
 - Normalised caller VCFs are written compressed directly.
 - The four MNV inputs are normalised in parallel.
+- The unfiltered caller VCFs are copied into `mnvcalling/` only for samples that build their
+  own MNV input. Follow-up samples (which reuse their baseline's MNVs), runs with `-H false`
+  and the normals of the panel of normals no longer get these copies, which can be large.
 
 ### Documentation and testing
 - README rewritten; `requirements.txt`; `docs/known-issues.md` lists open decisions.

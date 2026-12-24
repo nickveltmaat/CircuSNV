@@ -8,10 +8,13 @@ Een betere, efficiëntere en gebruiksvriendelijkere versie van CircuSNV maken, i
   als het beter wordt) en snelheid. Werk per iteratie op een eigen branch.
 
 ## Structuur
-- `CircuSNV.sh` is het startscript (bash, met `#SBATCH`-kop): instellingen laden, argumenten
-  valideren, controles vooraf, daarna PoN en samples. De code staat in `lib/`, één module per stap:
+- `CircuSNV.sh` is het startscript (bash): instellingen laden, argumenten valideren, controles
+  vooraf, daarna PoN en samples. De `#SBATCH`-kop zet geen resources meer (jobnaam, CPU's,
+  geheugen en tijd gaan mee aan `sbatch`); `.out`/`.err` heten naar de jobnaam (`%x`).
+  De code staat in `lib/`, één module per stap:
   `config.sh` (modules, resourcepaden, vaste waarden), `args.sh` (opties, help, validatie),
-  `common.sh` (logging, modules, venv), `checks.sh`, `regions.sh` (panel-BED, MNV-flanking,
+  `common.sh` (logging, modules, venv), `inputs.sh` (`-I`: BAM's, mappen en globpatronen naar
+  samples; BAM opzoeken op samplenaam), `checks.sh`, `regions.sh` (panel-BED, MNV-flanking,
   VCF beperken tot een BED), `callers.sh` (VarDict, Mutect2, LoFreq, SiNVICT, retry-wrapper),
   `filters.sh` (UNMET, PoN-filter voor indels op positie), `annotate.sh` (OpenCRAVAT, matched
   control), `mnv.sh` (MNVista),

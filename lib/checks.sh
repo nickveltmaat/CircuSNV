@@ -61,26 +61,27 @@ env_problems() {
   )
 }
 
-# Print one line per sample listed in the crosslink table whose BAM is missing.
+# Print one line per baseline or follow-up of the crosslink table whose BAM was not selected
+# with -I. Every sample of the table has to be selected; a follow-up also needs its baseline.
 crosslink_problems() {
-  [[ -n "$CrosslinkTable" && -d "$Inputbam" ]] || return 0
+  [[ -n "$CrosslinkTable" ]] || return 0
   local s
   while IFS= read -r s; do
-    [[ -f "$Inputbam/$s.bam" ]] || echo "sample '$s' from the crosslink table has no BAM: $Inputbam/$s.bam"
-  done < <(awk -F $'\t' 'NR>1 && ($2=="baseline" || $2=="follow-up") && !seen[$1]++ {print $1}' "$CrosslinkTable")
+    if [[ -z "$(bam_for_sample "$s")" ]]; then
+      echo "sample '$s' from the crosslink table is not among the BAMs selected with -I"
+    fi
+  done < <(crosslink_sample_order)
 }
 
-# Print one line per matched-control problem (-T true). The control BAMs are looked up in the
-# input directory, as before; a missing control makes that sample fail at the read counts.
+# Print one line per matched control (-T true) whose BAM was not selected with -I. Controls are
+# found by name among the selected BAMs; they are not processed as samples themselves.
 matched_control_problems() {
   [[ "${Matched,,}" == "true" ]] || return 0
   local s
-  if [[ -f "$Inputbam" ]]; then
-    echo "-T true needs -I to be a directory: matched control BAMs are looked up in the input directory (see docs/known-issues.md)"
-    return 0
-  fi
   while IFS= read -r s; do
-    [[ -f "$Inputbam/$s.bam" ]] || echo "matched control BAM not found: $Inputbam/$s.bam"
+    if [[ -z "$(bam_for_sample "$s")" ]]; then
+      echo "matched control '$s' is not among the BAMs selected with -I"
+    fi
   done < <(awk -F $'\t' 'NR>1 {gsub(/\r/,"",$4); if ($4 != "" && !seen[$4]++) print $4}' "$CrosslinkTable")
 }
 

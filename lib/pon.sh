@@ -24,8 +24,8 @@ prepare_pon() {
       samplename=$(basename "$healthycontrol" .bam)
 
       echo -e "\n\nGenerating VCF for normal control: $samplename"
+      # No mnvcalling/: the callers copy no MNV input for normals (KEEP_MNV_INPUT is unset)
       mkdir -p "$PON_DIR/$samplename/"
-      mkdir -p "$PON_DIR/$samplename/mnvcalling"
 
       ensure_bam_index "$healthycontrol" "$MODULE_SAMTOOLS_PON"
 
