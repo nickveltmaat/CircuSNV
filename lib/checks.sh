@@ -18,7 +18,7 @@ tool_problems() {
       module load "$m" >/dev/null 2>&1 || echo "cannot load module $m"
     done
     for t in bcftools bgzip samtools gatk vardict-java teststrandbias.R var2vcf_valid.pl \
-             lofreq bam-readcount sinvict Rscript perl bc awk; do
+             lofreq bam-readcount sinvict Rscript perl awk; do
       command -v "$t" >/dev/null 2>&1 || echo "command not found: $t"
     done
   )

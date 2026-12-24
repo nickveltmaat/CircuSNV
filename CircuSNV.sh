@@ -55,8 +55,7 @@ parse_args "$@"
 normalize_args
 validate_args
 
-# Upper bound of the strand-bias window (two decimals, as before)
-SBU=$(echo "scale=2; 1 / $SB" | bc)
+SBU=$(strand_bias_upper "$SB")
 
 print_settings() {
   cat <<EOF

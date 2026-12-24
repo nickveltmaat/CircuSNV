@@ -224,6 +224,10 @@ is_number() { [[ "$1" =~ ^[0-9]*\.?[0-9]+([eE][-+]?[0-9]+)?$ ]]; }
 # True when $1 lies within [$2, $3] (decimal comparison with awk).
 in_range() { awk -v x="$1" -v lo="$2" -v hi="$3" 'BEGIN { exit !(x + 0 >= lo + 0 && x + 0 <= hi + 0) }'; }
 
+# Print the upper bound of the strand-bias window: the inverse of -S. It is rounded up slightly,
+# so that a ratio exactly on the bound passes, as one exactly on the lower bound does.
+strand_bias_upper() { awk -v s="$1" 'BEGIN { printf "%.10g\n", (1 / s) * (1 + 1e-8) }'; }
+
 # Check all options and report every problem at once.
 validate_args() {
   local errors=()
@@ -255,7 +259,8 @@ validate_args() {
   { is_int "$Calls" && (( Calls >= 1 && Calls <= 4 )); } || errors+=("-C/--min-callers must be 1, 2, 3 or 4 (got '$Calls')")
   is_int "$Qual" || errors+=("-Q/--min-base-quality must be a whole number (got '$Qual')")
   is_int "$MRD" || errors+=("-M/--min-alt-reads must be a whole number (got '$MRD')")
-  { is_number "$SB" && ! in_range "$SB" 0 0; } || errors+=("-S/--strand-bias must be a number above 0 (got '$SB')")
+  # Above 1 the window from -S to 1/-S is empty: every variant would be removed
+  { is_number "$SB" && ! in_range "$SB" 0 0 && in_range "$SB" 0 1; } || errors+=("-S/--strand-bias must be a number above 0 and at most 1 (got '$SB')")
   { is_number "$PRIOR" && in_range "$PRIOR" 0 1; } || errors+=("-B/--mnv-prior must be a number between 0 and 1 (got '$PRIOR')")
   if [[ -z "$THREADS" ]]; then
     # CircuSNV.sh has no Slurm resource defaults: a job without --cpus-per-task gets the
