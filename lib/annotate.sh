@@ -55,97 +55,61 @@ add_matched_control_metrics() {
   awk -F $'\t' 'BEGIN{OFS="\t"} {gsub(/\r/,"",$0); if(NF>=2 && $1!="" && $2!="") print $1, $2-1, $2}' "$mutations" > "$bedfile"
 
   # run mpileup once for all positions (-l accepts a BED), write stdout to pileupfile
-  # use -A -B to include anomalous reads & disable BAQ (same as before)
+  # use -A -B to include anomalous reads & disable BAQ, and the same base quality as the callers
   echo "[MATCHED CTRL] Running samtools mpileup for all positions..."
-  samtools mpileup -f "$Reference" -l "$bedfile" -d 10000000 -A -B "$ctrl" > "$pileupfile" 2>/dev/null || true
+  samtools mpileup -f "$Reference" -l "$bedfile" -d 10000000 -A -B -Q "$Qual" "$ctrl" > "$pileupfile"
 
-  # Now parse the pileup and the mutation file in one awk run:
-  #  - first (NR==FNR) load pileup lines into an array keyed by chr:pos
-  #  - then, for each mutation line, lookup the pileup entry and compute counts (ref/alt/depth)
-  # The counting logic is similar to your previous awk, but runs only once per pileup line.
+  # Parse the pileup and the mutation file in one awk run: first load the pileup lines into an
+  # array keyed by chr:pos, then count the reference and alternative reads for each mutation.
   awk -v OFS="\t" -v CONTROL="$matched_control" -v OUT="$out" -v MERGED="$merged" '
-    function strip_start_end(s,   tmp) {
-      # remove start-of-read markers ^X and read-end $ from the mpileup read_bases string
+    # Count the reads that support REF and ALT in a mpileup read-bases string. A match is "." or
+    # ","; a mismatch is the base; an indel after a base is +<n><bases> or -<n><bases>. Upper
+    # case is the forward strand, lower case the reverse strand: compare in upper case.
+    #   SNV:   ALT is the ALT base only (another mismatch is neither REF nor ALT)
+    #   indel: ALT is exactly this insertion or deletion, REF a base without an indel after it
+    function count_ref_alt(s, REF, ALT,   i, L, c, sign, num, seq, wanted, snv) {
+      N_REF = 0; N_ALT = 0
+      REF = toupper(REF); ALT = toupper(ALT)
+      snv = (length(REF) == 1 && length(ALT) == 1)
+      if (length(ALT) > length(REF)) wanted = "+" substr(ALT, length(REF) + 1)
+      else if (length(REF) > length(ALT)) wanted = "-" substr(REF, length(ALT) + 1)
+
+      # remove start-of-read markers (^ and a mapping quality character) and end-of-read markers
       gsub(/\^./, "", s)
       gsub(/\$/, "", s)
-      return s
-    }
-
-    # count function: s is read_bases, REF and ALT provided
-    function count_ref_alt(s, REF, ALT,   i, L, c, n_ref, n_alt, ref_len, alt_len, ins_seq, del_seq, sign, j, num, indlen, seq, base) {
-      n_ref = 0; n_alt = 0
-      ref_len = length(REF); alt_len = length(ALT)
-      if (alt_len > ref_len) ins_seq = substr(ALT, ref_len+1)
-      else ins_seq = ""
-      if (ref_len > alt_len) del_seq = substr(REF, alt_len+1)
-      else del_seq = ""
 
       L = length(s); i = 1
       while (i <= L) {
-        c = substr(s, i, 1)
-        if (c == "." || c == ",") {
-          # check following token: could be indel marker +/-
-          nextc = substr(s, i+1, 1)
-          if (nextc == "+" || nextc == "-") {
-            sign = nextc; j = i + 2; num = ""
-            while (j <= L && substr(s, j, 1) ~ /[0-9]/) { num = num substr(s, j, 1); j++ }
-            indlen = (num == "" ? 0 : num + 0)
-            seq = substr(s, j, indlen)
-            if (sign == "+") {
-              if (ins_seq != "" && seq == ins_seq) n_alt++
-            } else {
-              if (del_seq != "" && seq == del_seq) n_alt++
-            }
-            i = j + indlen
-          } else {
-            n_ref++; i++
-          }
-        } else if (c == "+" || c == "-") {
-          sign = c; j = i + 1; num = ""
-          while (j <= L && substr(s, j, 1) ~ /[0-9]/) { num = num substr(s, j, 1); j++ }
-          indlen = (num == "" ? 0 : num + 0)
-          seq = substr(s, j, indlen)
-          if (sign == "+") {
-            if (ins_seq != "" && seq == ins_seq) n_alt++
-          } else {
-            if (del_seq != "" && seq == del_seq) n_alt++
-          }
-          i = j + indlen
-        } else if (c == "*") {
-          # placeholder for deletion in mpileup; ignore
-          i++
+        c = toupper(substr(s, i, 1)); i++
+        sign = substr(s, i, 1); seq = ""
+        if (sign == "+" || sign == "-") {
+          i++; num = ""
+          while (i <= L && substr(s, i, 1) ~ /[0-9]/) { num = num substr(s, i, 1); i++ }
+          seq = sign toupper(substr(s, i, num + 0))
+          i += num
+        }
+        if (c == "*" || c == "#") continue   # the base is deleted in this read
+        if (snv) {
+          if (c == "." || c == ",") N_REF++
+          else if (c == ALT) N_ALT++
         } else {
-          base = toupper(c)
-          if (ref_len == 1 && alt_len == 1) {
-            if (base == toupper(ALT)) n_alt++
-            else if (base == toupper(REF)) n_ref++
-            else n_alt++    # conservative: other base = alt
-          } else {
-            # heuristic for indel/complex: match first base of ALT
-            if (alt_len > 0 && base == toupper(substr(ALT,1,1))) n_alt++
-            else n_ref++
-          }
-          i++
+          if (seq == "") N_REF++
+          else if (seq == wanted) N_ALT++
         }
       }
-      return n_ref " " n_alt
     }
 
     # --- load pileup into array keyed by chr:pos ---
-    FNR==NR {
+    # (by file name, not FNR==NR: the pileup is empty when the control has no reads here)
+    FILENAME == ARGV[1] {
       # pileup format: chr pos ref depth read_bases qual...
-      chr = $1; pos = $2; depth = $4; read_bases = $5
-      key = chr ":" pos
-      read_bases = strip_start_end(read_bases)
-      # store raw read_bases and depth for per-mutation counting later
-      pile_rb[key] = read_bases
-      pile_dp[key] = depth + 0
+      pile_rb[$1 ":" $2] = $5
+      pile_dp[$1 ":" $2] = $4 + 0
       next
     }
 
     # --- process mutations file lines ---
     {
-      line = $0
       # preserve original fields reliably even if info contains tabs (we assume tabs separate the standard 6 columns)
       chrom = $1; pos = $2; ref = $3; alt = $4; sample = $5
       # info might be empty or could contain tabs; reconstruct it starting at $6 if present
@@ -156,28 +120,18 @@ add_matched_control_metrics() {
       }
 
       key = chrom ":" pos
+      N_REF = 0; N_ALT = 0; dp = 0
       if (key in pile_rb) {
-        rb = pile_rb[key]
-        dp = pile_dp[key] + 0
-        # compute counts using actual REF/ALT
-        cl = count_ref_alt(rb, ref, alt)
-        split(cl, a, " ")
-        ref_count = a[1] + 0
-        alt_count = a[2] + 0
-      } else {
-        ref_count = 0; alt_count = 0; dp = 0
+        count_ref_alt(pile_rb[key], ref, alt)
+        dp = pile_dp[key]
       }
 
       # write control reads output (control name only)
-      print chrom, pos, ref, alt, sample, CONTROL, ref_count, alt_count, dp > OUT
+      print chrom, pos, ref, alt, sample, CONTROL, N_REF, N_ALT, dp > OUT
 
       # build merged info: append CONTROL and counts to original info
-      ctrl_append = "_CONTROL:" CONTROL "_CREF:" ref_count "_CALT:" alt_count "_CDP:" dp
-      if (info == "") new_info = ctrl_append
-      else new_info = info ctrl_append
-
       # write merged line: keep six-columns-like shape: chrom pos ref alt sample new_info
-      print chrom, pos, ref, alt, sample, new_info > MERGED
+      print chrom, pos, ref, alt, sample, info "_CONTROL:" CONTROL "_CREF:" N_REF "_CALT:" N_ALT "_CDP:" dp > MERGED
     }
   ' "$pileupfile" "$mutations"
 
