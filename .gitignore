@@ -31,10 +31,6 @@ MNV_PoN*.txt
 new_output*/
 old_output*/
 
-# Claude Code: persoonlijk, per machine
-.claude/settings.local.json
-CLAUDE.local.md
-
 # Python en OS
 __pycache__/
 *.pyc
