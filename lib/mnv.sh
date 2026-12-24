@@ -5,7 +5,7 @@
 # Print the timepoint of a sample in the crosslink table (baseline, follow-up, ...), or nothing.
 sample_timepoint() {
   [[ -n "${CrosslinkTable:-}" && -f "$CrosslinkTable" ]] || return 0
-  awk -v sample="$1" '$1 == sample {print $2; exit}' "$CrosslinkTable"
+  awk -v sample="$1" '{ sub(/\r$/, "") } $1 == sample {print $2; exit}' "$CrosslinkTable"
 }
 
 # Print 'true' when a sample builds its own MNV input from the unfiltered caller VCFs: with

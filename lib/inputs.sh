@@ -78,10 +78,13 @@ bam_for_sample() {
 }
 
 # Print the sample names of the crosslink table in processing order: the baselines first, then
-# the follow-ups (each once, first occurrence kept; controls are not processed).
+# the follow-ups (each once, first occurrence kept; controls are not processed). A table saved on
+# Windows has a CR at the end of every line, which would hide a timepoint in the last column.
 crosslink_sample_order() {
-  awk -F $'\t' 'NR>1 && $2=="baseline" && !seen[$1]++{print $1}' "$CrosslinkTable"
-  awk -F $'\t' 'NR>1 && $2=="follow-up" && !seen[$1]++{print $1}' "$CrosslinkTable"
+  local timepoint
+  for timepoint in baseline follow-up; do
+    awk -F $'\t' -v t="$timepoint" '{ sub(/\r$/, "") } NR>1 && $2==t && !seen[$1]++{print $1}' "$CrosslinkTable"
+  done
 }
 
 # Print the BAM files to process, one per line, in processing order. Without a crosslink table:

@@ -246,7 +246,11 @@ validate_args() {
   fi
   [[ -z "$Reference" || -f "$Reference" ]] || errors+=("reference FASTA not found: $Reference")
   [[ -z "$Listregions" || -f "$Listregions" ]] || errors+=("regions BED not found: $Listregions")
-  [[ -z "$PoN" || -e "$PoN" ]] || errors+=("panel of normals not found: $PoN")
+  if [[ -n "$PoN" && ! -e "$PoN" ]]; then
+    errors+=("panel of normals not found: $PoN")
+  elif [[ -d "$PoN" ]] && ! compgen -G "$PoN/*.bam" >/dev/null; then
+    errors+=("-P/--pon: no .bam files in the directory $PoN")
+  fi
   # Checked here, not in the skippable pre-run checks: MNVista does not report a missing -C file
   if [[ "$MNV" == "true" && -n "$MNV_PON" && ! -f "$MNV_PON" ]]; then
     errors+=("MNV panel of normals not found: $MNV_PON")
