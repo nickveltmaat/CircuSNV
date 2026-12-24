@@ -12,7 +12,10 @@ behaviour. Items marked "decided" are done.
 - Now: the help text and README show the code default, 0.9.
 - Hint: the `Strand Bias:` line in the settings block of old Slurm `.out` files shows which
   value validated runs used.
-- Status: to be decided by Nick.
+- Consequence: of the variants without any strand bias, 0.9 keeps 38% with 4 supporting reads,
+  none with 5, 25% with 10 and 33% with 50 (binomial distribution). With 0.1 this is 88%, 94%,
+  100% and 100%.
+- Status: to be decided by Nick. Advice: 0.1, as in the original README.
 
 ### K2. UNMET threshold
 - Code: variants with an UNMET score of 0.90 or higher are removed.
@@ -61,7 +64,7 @@ behaviour. Items marked "decided" are done.
 ### D9. Panel-of-normals work directory is shared between runs
 - The PoN is built in `PoN/` in the installation directory. The step that merges the normals
   lists every `PoN/*/` directory, so normals from an earlier run with other normals are
-  included.
+  included. Two runs with `-P` at the same time write into the same directory and mix.
 - Options: clear `PoN/` at the start of a PoN run, or build the PoN under the output directory
   (behaviour change when stale normals exist).
 - Status: to be decided by Nick. Until then: remove `PoN/` before a run with a different set
@@ -104,8 +107,8 @@ behaviour. Items marked "decided" are done.
   any other contig (such as `chrM` or `chrUn_...`). Python 3 cannot compare the two, so the
   script stops with a TypeError when a variant lies on such a contig. The old pipeline did not
   check the exit status and went on with an incomplete VCF; now the sample fails.
-- Option: sort other contigs after `chrY`, by name.
-- Status: to be decided by Nick.
+- Decided and done: other contigs are sorted after `chrY`, by name (also in
+  `merge_variants.py`).
 
 ### D15. Per-tool calls outside the panel
 - LoFreq ran on a BAM of the reads that touch the panel (`samtools view -L`) without a region
@@ -149,9 +152,61 @@ behaviour. Items marked "decided" are done.
   short stretches. A reference-based filter for 1-bp indels in homopolymers is an option if
   artefacts without a PoN hit remain.
 
+## Points about the method
+
+Found in a review of the whole pipeline. They follow from tool defaults or from the original
+design; changing them changes the results.
+
+### D17. Detection limit of SiNVICT
+- SiNVICT tests every position against a fixed error rate of 1% (`-e`, not set by the pipeline)
+  and needs a score above 95. It therefore needs at least 24 supporting reads at a depth of 440
+  (VAF 5.5%), 33 at 850 (3.9%), 54 at 2000 (2.7%) and 101 at 5000 (2.0%). Below that only three
+  callers can report a variant, and `-C 2` means two out of three. `-m 10` has no effect: it
+  works on a later filter level than the file that is read.
+- Options: keep; or set a lower error rate that fits the data (more calls, also of artefacts).
+
+### D18. LoFreq calls no indels without indel qualities
+- `--call-indels` needs indel qualities (BI/BD tags) in the BAM. Without them LoFreq uses quality
+  0 for every indel and gives no error. For indels then only VarDict, Mutect2 and SiNVICT count.
+- Check: `bcftools view -H -v indels <sample>_LoFreq.vcf.gz | wc -l` for a few samples; 0
+  everywhere means that the tags are missing.
+- Options: keep; or add the qualities to the temporary BAM with `lofreq indelqual --dindel`.
+
+### D19. Overlapping mates are counted twice
+- cfDNA fragments are about 167 bp, so with 2x150 bp reads both mates cover most of the fragment.
+  VarDict (without `-u`), LoFreq and bam-readcount count both. One molecule is then two
+  supporting reads, one per strand: `-M 3` is passed by two molecules, and a strand ratio close to
+  1 says little. The matched-control counts (samtools mpileup) count a pair once.
+- Check whether the pre-processing already clips overlapping mates or makes consensus reads.
+- Options: keep; or VarDict `-UN` and clipping before calling.
+
+### D20. Mutect2 keeps at most 50 reads per start position
+- `--max-reads-per-alignment-start` is 50 by default. With 150 bp reads that caps the depth at
+  about 7500. It plays no role at depths up to a few thousand; above that, set it to 0.
+
+### D21. Neighbouring SNVs are annotated one by one
+- Atomising is needed to compare the callers, but two changes in one codon are then annotated
+  as two amino-acid changes (BRAF V600K, GTG>AAG, as V600M and V600E). MNVista reports them
+  together, the final SNV list does not.
+
+### D22. Population frequency limit of 0.01%
+- Some known hotspot mutations are in gnomAD above this limit, because of clonal haematopoiesis
+  in the donors, and are removed. They are listed in `removed_variants.xlsx`.
+- Without a matched control, variants from clonal haematopoiesis cannot be told apart from
+  tumour variants.
+
+### D23. MNVista settings differ between sample and matched control
+- The sample is run with `-T 15 -R 150`, its matched control with `-T 12 -R 100`, as in the
+  original pipeline. The results are then not directly comparable. The reason is not recorded.
+
+### D24. `-V`, `-D` and `-M` are limits that a call must exceed
+- The filters use "greater than", so `--min-alt-reads 3` needs 4 reads. The README describes it;
+  the option names say "min".
+
 ## To watch in the first test runs
 
-- **Exit codes that were never checked.** With strict error handling, a non-zero exit of
+- **Exit codes that were never checked.** With strict error handling, a non-zero exit of any step
+  of a caller (VarDict, GATK, LoFreq, bam-readcount, SiNVICT, bcftools) fails the attempt, and one of
   OpenCRAVAT (`oc run`), MNVista or a Python helper now stops the sample. If one of them
   returns non-zero although it worked, that call needs an exception.
 - **Slurm resources.** `CircuSNV.sh` no longer sets the job name, CPUs, memory or time; a job

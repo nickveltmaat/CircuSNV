@@ -25,6 +25,17 @@ and output files are unchanged unless listed under "Behaviour changes" or "Fixes
   `intermediate-files/merged_vcfs_PoN_indel_position_removed.txt`;
   `--pon-indel-match allele` gives the old behaviour.
 
+- The UNMET score is looked up at the position of the variant. Before, it was the score of the
+  next base: with scores per 10 bp, one in ten variants got the score of the neighbouring bin.
+- The matched-control read counts (`CREF`, `CALT`, `CDP`) count indels on both strands (before,
+  reverse-strand reads were missed), count only the variant's own allele for an SNV (before,
+  every other base), and use the base quality limit of `-Q`. A failing `samtools mpileup` stops
+  the sample instead of giving counts of 0.
+- The VAF of SiNVICT is no longer rounded to 0.1%, so the mean VAF can differ in its last digits.
+- The strand-bias window is symmetric. The upper bound was cut off after two decimals, so with
+  the default `-S 0.9` a variant with 10 forward and 9 reverse reads was removed while 9 and 10
+  passed. Values such as 0.1 and 0.025 give the same results as before. `-S` above 1 is refused.
+
 ### Structure
 - `CircuSNV.sh` is a short entry point; the code lives in `lib/` (one module per stage) and
   the Python helpers in `scripts/`.
@@ -68,6 +79,11 @@ and output files are unchanged unless listed under "Behaviour changes" or "Fixes
   tumor samples and for the normals of the panel of normals (which now also get retries).
 - A failing sample no longer stops the other samples; the run ends with a list of failed
   samples and a non-zero exit status.
+- A caller attempt counts only when all of its steps succeeded. Before, a VarDict or
+  FilterMutectCalls killed halfway, or a bam-readcount that failed for part of the panel, left a
+  partial result that was used without an error.
+- The pre-run checks report a crosslink table without a header line or without samples, unknown
+  timepoints, and follow-ups without a baseline; a `-P` directory without BAM files is refused.
 - The Python helpers exit with status 1 on wrong arguments.
 
 ### Fixes
@@ -76,6 +92,10 @@ and output files are unchanged unless listed under "Behaviour changes" or "Fixes
 - A BAM index could be taken for present when another sample's name started the same way.
 - Retries of a caller failed on files left by the previous attempt.
 - LoFreq's temporary BAM stayed behind when LoFreq failed.
+- A BAM index older than its BAM was marked as current with `touch`; it is now rebuilt.
+- A half-converted UNMET score file was used by the next run.
+- A sample without variants after the PoN filter stopped with an error; it now ends with
+  `NO_MUTS.txt`. Variants on contigs other than chr1-22, X and Y no longer stop a sample (D14).
 - A missing MNV panel of normals (a `--mnv-pon` file that does not exist, with `-H true`)
   stops the run before it starts; before, MNVista got the missing file without a warning.
 - `isec_to_vcf.py` is now the version that runs on the cluster. The version in git was older:
@@ -92,4 +112,6 @@ and output files are unchanged unless listed under "Behaviour changes" or "Fixes
 ### Documentation and testing
 - README rewritten; `requirements.txt`; `docs/known-issues.md` lists open decisions.
 - `tests/nibbler/compare_outputs.py` compares the output of two runs record by record;
-  `docs/nibbler-test.md` describes the test on the cluster.
+  `docs/nibbler-test.md` describes the test on the cluster. Rows with variants in Excel files
+  are always compared (before, a row with a URL was skipped).
+- `tests/local/run_tests.sh` tests the pipeline functions without a cluster.
