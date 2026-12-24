@@ -83,7 +83,8 @@ behaviour. Items marked "decided" are done.
 - Option: annotate the first time with `thousandgenomes gnomad3 repeat` only. The final list
   stays the same, but `merged_vcfs_annotated.xlsx` and `removed_variants.xlsx` lose the
   columns of the other annotators.
-- Status: to be decided by Nick (the two steps stay; see CLAUDE.md).
+- Status: to be decided by Nick (the two steps stay for now: post-filtering
+  loses the layout of the first annotation).
 
 ### D12. Matched control with a single BAM (`-T true -I file.bam`)
 - Control BAMs were looked up in the input directory, so with a single BAM they were never
@@ -170,7 +171,7 @@ design; changing them changes the results.
 ### D18. LoFreq calls no indels without indel qualities
 - `--call-indels` needs indel qualities (BI/BD tags) in the BAM. Without them LoFreq uses quality
   0 for every indel and gives no error. For indels then only VarDict, Mutect2 and SiNVICT count.
-- Checked on 2026-12-24: an earlier run of 99 samples has 0 indels in 53,189 LoFreq calls.
+- Checked: LoFreq called no indels at all in an earlier run.
 - Consequence with `-C 2`: below the limit of SiNVICT (D17) an indel must be found by both VarDict
   and Mutect2. In a test with simulated reads, 12 of 12 indels with a VAF of 4% or more passed
   `-C 2`, but only 1 of 12 at 2% or less. For SNVs this was 16 of 16 and 13 of 16.
