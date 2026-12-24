@@ -7,6 +7,7 @@ Date: 14-2-2023
 
 import pandas as pd
 import io
+import os
 import sys
 import gzip
 import argparse
@@ -29,6 +30,17 @@ outdir = args.outdir
 if not outdir.endswith('/'):
     outdir += '/'
     
+# No variants left (for example all removed by the PoN): write an empty list and stop
+lists = {'no_pon': ('/isec/sites.txt', '/merged_vcfs.txt'),
+         'pon': ('/isec/PoN-filtered/sites.txt', '/merged_vcfs.txt'),
+         'phased': ('/mnvcalling/' + str(infile), '/mnvcalling/' + str(outfile))}
+if filtermode in lists:
+    sites_path, merged_path = [outdir + samplename + name for name in lists[filtermode]]
+    if os.path.getsize(sites_path) == 0:
+        open(merged_path, 'w').close()
+        print('merge_variants.py: no variants in the list')
+        sys.exit(0)
+
 #General Functions:
 #####
 def read_vcf(path):
@@ -162,8 +174,10 @@ def process_dataframe(df_merged):
   df_merged = df_merged[['CHROM', 'POS','REF','ALT','info']].copy()
   
   #Sort on position (chrom, pos)
-  df_merged['chrnum'] = df_merged['CHROM'].str.extract(r'(\d+|[XY])').replace({'X': 23, 'Y': 24}).astype(int)
-  df_merged = df_merged.sort_values(by=['chrnum', 'POS']).drop(columns =['chrnum'])
+  #Contigs other than chr1-22, X and Y (such as chrM) go last
+  main_contig = df_merged['CHROM'].str.extract(r'^(?:chr)?(\d+|[XY])$')[0].replace({'X': '23', 'Y': '24'})
+  df_merged['chrnum'] = pd.to_numeric(main_contig).fillna(25).astype(int)
+  df_merged = df_merged.sort_values(by=['chrnum', 'CHROM', 'POS']).drop(columns =['chrnum'])
     
   return df_merged
 
