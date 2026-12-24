@@ -161,16 +161,21 @@ design; changing them changes the results.
 - SiNVICT tests every position against a fixed error rate of 1% (`-e`, not set by the pipeline)
   and needs a score above 95. It therefore needs at least 24 supporting reads at a depth of 440
   (VAF 5.5%), 33 at 850 (3.9%), 54 at 2000 (2.7%) and 101 at 5000 (2.0%). Below that only three
-  callers can report a variant, and `-C 2` means two out of three. `-m 10` has no effect: it
+  callers can report a variant, and `-C 2` means two out of three. In a test with simulated reads
+  (depth about 1400) it found 21 of 21 variants at a VAF of 5% or more and 6 of 7 at 4%, but none
+  of the 28 at 2% or less. `-m 10` has no effect: it
   works on a later filter level than the file that is read.
 - Options: keep; or set a lower error rate that fits the data (more calls, also of artefacts).
 
 ### D18. LoFreq calls no indels without indel qualities
 - `--call-indels` needs indel qualities (BI/BD tags) in the BAM. Without them LoFreq uses quality
   0 for every indel and gives no error. For indels then only VarDict, Mutect2 and SiNVICT count.
-- Check: `bcftools view -H -v indels <sample>_LoFreq.vcf.gz | wc -l` for a few samples; 0
-  everywhere means that the tags are missing.
+- Checked on 2026-12-24: an earlier run of 99 samples has 0 indels in 53,189 LoFreq calls.
+- Consequence with `-C 2`: below the limit of SiNVICT (D17) an indel must be found by both VarDict
+  and Mutect2. In a test with simulated reads, 12 of 12 indels with a VAF of 4% or more passed
+  `-C 2`, but only 1 of 12 at 2% or less. For SNVs this was 16 of 16 and 13 of 16.
 - Options: keep; or add the qualities to the temporary BAM with `lofreq indelqual --dindel`.
+  Advice: test the latter, because low-VAF indels are now almost all lost.
 
 ### D19. Overlapping mates are counted twice
 - cfDNA fragments are about 167 bp, so with 2x150 bp reads both mates cover most of the fragment.
