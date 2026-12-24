@@ -26,7 +26,7 @@ normalize_for_mnv() {
   local output_vcf=$1
   local label=$2
   shift 2
-  bcftools norm -O v -m -any -f "$Reference" -a --atom-overlaps . -c w "$@" 2>/dev/null | bcftools norm -d all > "$output_vcf.unrestricted" 2>/dev/null
+  bcftools norm -O v -m -any -f "$Reference" -a --atom-overlaps . -c w "$@" | bcftools norm -d all > "$output_vcf.unrestricted"
   restrict_to_regions "$output_vcf.unrestricted" "$output_vcf" "$REGIONS_MNV" "$label"
   rm -f "$output_vcf.unrestricted"
   bgzip -c "$output_vcf" > "$output_vcf.gz"
