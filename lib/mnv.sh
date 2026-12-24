@@ -129,6 +129,7 @@ mnv_calling() {
             matched_output="$OutputDir/$samplename/mnvcalling/results/matched_control"
             mkdir -p "$matched_output"
             if [[ -n "$ctrl" && -f "$ctrl" ]]; then
+              ensure_bam_index "$ctrl" "$MODULE_SAMTOOLS"
               "$MNVISTA" "$ctrl" "$OutputDir/$samplename/mnvcalling/results/results.vcf" "$matched_output" -T 12 -M 6 -R 100 -F 0 -J 0 -S 10 -N 3 -B 0.95 -P "$PRIOR" -K true
             else
               echo "WARNING: matched control $matched_control is not among the BAMs selected with -I — skipping MNVista"

@@ -36,11 +36,7 @@ add_matched_control_metrics() {
   ctrl=$(bam_for_sample "$matched_control")
   [[ -n "$ctrl" && -f "$ctrl" ]] || { echo "ERROR: matched control $matched_control is not among the BAMs selected with -I" >&2; return 1; }
 
-  # ensure BAM index exists (create if necessary)
-  if [[ ! -f "${ctrl}.bai" && ! -f "${ctrl%.bam}.bai" ]]; then
-    echo "[MATCHED CTRL] Index for $ctrl not found; creating..."
-    samtools index "$ctrl" || { echo "ERROR: samtools index failed for $ctrl" >&2; return 1; }
-  fi
+  ensure_bam_index "$ctrl" "$MODULE_SAMTOOLS"
 
   local out="${mutations%.txt}.control_reads.txt"
   local merged="${mutations%.txt}.with_control.txt"
