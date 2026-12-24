@@ -11,7 +11,6 @@ run_tumor_sample() {
   sample_dir="$OutputDir/$samplename"
   local pid_vardict pid_mutect2 pid_lofreq pid_sinvict
   local status_vardict status_mutect2 status_lofreq status_sinvict
-  local MUTS matched_control annotate_input
   # Read by the callers started below: they copy their unfiltered VCFs into mnvcalling/ only
   # when this sample builds its own MNV input (not for a follow-up, not with -H false)
   local KEEP_MNV_INPUT
@@ -97,6 +96,41 @@ run_tumor_sample() {
     rm -rf "$sample_dir/mnvcalling/"
   fi
 
+  if [[ -s "$sample_dir/merged_vcfs.txt" ]]; then
+    annotate_sample "$samplename"
+  else
+    echo "No variants left before annotation"
+    printf 'filter\tvariants_remaining\nstart\t0\n' > "$sample_dir/filtering_info.txt"
+    echo "No variants were left before annotation, therefore, the annotation and post-filtering steps are skipped for this sample" > "$sample_dir/NO_MUTS.txt"
+  fi
+
+  # Sort the results into subdirectories
+  mkdir -p "$sample_dir/raw-data/" "$sample_dir/filtering-info/" "$sample_dir/intermediate-files/" "$sample_dir/final-list/"
+  mv "$sample_dir/filtering_info.txt" "$sample_dir/filtering-info/"
+  if [[ -f "$sample_dir/removed_variants.xlsx" ]]; then
+    mv "$sample_dir/removed_variants.xlsx" "$sample_dir/filtering-info/"
+  fi
+  mv "$sample_dir/"merged* "$sample_dir/intermediate-files/"
+  # No final list exists when post-filtering left no mutations
+  if compgen -G "$sample_dir/Final_list*" >/dev/null; then
+    mv "$sample_dir/"Final_list* "$sample_dir/final-list/"
+  fi
+
+  if [[ "$CLEANUP" == "true" ]]; then
+    cleanup_sample_intermediates "$sample_dir"
+  fi
+  mark_sample_done "$samplename"
+
+  echo -e "DONE analyzing $samplename!!\n\n\n"
+}
+
+# Annotate merged_vcfs.txt, post-filter it and annotate what is left again (Final_list_*).
+# Usage: annotate_sample <samplename>
+annotate_sample() {
+  local samplename=$1
+  local sample_dir="$OutputDir/$samplename"
+  local MUTS matched_control annotate_input
+
   # First annotation step: gathers the data post_filtering.py filters on
   echo "First step of annotating mutations..."
   awk -v samplename="$samplename" '{ print $1 "\t" $2 "\t" $3 "\t" $4 "\t" samplename "\t" $5}' "$sample_dir/merged_vcfs.txt" > "$sample_dir/merged_vcfs2.txt"
@@ -135,23 +169,6 @@ run_tumor_sample() {
       annotate "$sample_dir/merged_vcfs_annotated-filtered.txt" "Final_list_$samplename" excel vcf
     fi
   fi
-
-  # Sort the results into subdirectories
-  mkdir -p "$sample_dir/raw-data/" "$sample_dir/filtering-info/" "$sample_dir/intermediate-files/" "$sample_dir/final-list/"
-  mv "$sample_dir/filtering_info.txt" "$sample_dir/filtering-info/"
-  mv "$sample_dir/removed_variants.xlsx" "$sample_dir/filtering-info/"
-  mv "$sample_dir/"merged* "$sample_dir/intermediate-files/"
-  # No final list exists when post-filtering left no mutations
-  if compgen -G "$sample_dir/Final_list*" >/dev/null; then
-    mv "$sample_dir/"Final_list* "$sample_dir/final-list/"
-  fi
-
-  if [[ "$CLEANUP" == "true" ]]; then
-    cleanup_sample_intermediates "$sample_dir"
-  fi
-  mark_sample_done "$samplename"
-
-  echo -e "DONE analyzing $samplename!!\n\n\n"
 }
 
 # --cleanup: remove intermediate files that later steps and samples no longer need. Kept:

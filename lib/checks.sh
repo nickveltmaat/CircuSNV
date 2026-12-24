@@ -18,7 +18,7 @@ tool_problems() {
       module load "$m" >/dev/null 2>&1 || echo "cannot load module $m"
     done
     for t in bcftools bgzip samtools gatk vardict-java teststrandbias.R var2vcf_valid.pl \
-             lofreq bam-readcount sinvict Rscript perl bc awk; do
+             lofreq bam-readcount sinvict Rscript perl awk; do
       command -v "$t" >/dev/null 2>&1 || echo "command not found: $t"
     done
   )
@@ -61,11 +61,30 @@ env_problems() {
   )
 }
 
-# Print one line per baseline or follow-up of the crosslink table whose BAM was not selected
-# with -I. Every sample of the table has to be selected; a follow-up also needs its baseline.
+# Print one line per problem with the crosslink table: no header line (the first sample would be
+# skipped), no samples, a baseline or follow-up whose BAM was not selected with -I, and with -H
+# true a follow-up whose baseline is not in the table and has no MNV results in the output
+# directory (that sample would fail after hours of variant calling).
 crosslink_problems() {
   [[ -n "$CrosslinkTable" ]] || return 0
-  local s
+  local s baseline
+  if awk -F $'\t' '{ sub(/\r$/, "") } NR==1 { exit !($2=="baseline" || $2=="follow-up") }' "$CrosslinkTable"; then
+    echo "the crosslink table has no header line; the first line would be skipped: $CrosslinkTable"
+  fi
+  if [[ -z "$(crosslink_sample_order)" ]]; then
+    echo "the crosslink table lists no sample with timepoint 'baseline' or 'follow-up': $CrosslinkTable"
+  fi
+  if [[ "$MNV" == "true" ]]; then
+    while IFS=$'\t' read -r s baseline; do
+      if [[ ! -s "$OutputDir/$baseline/mnvcalling/results/results.vcf" ]]; then
+        echo "follow-up '$s' needs a baseline from the crosslink table for MNV calling (corresponding_baseline: '$baseline')"
+      fi
+    done < <(awk -F $'\t' '
+      { sub(/\r$/, "") }
+      FNR==1 { next }
+      NR==FNR { if ($2=="baseline") known[$1] = 1; next }
+      $2=="follow-up" && !($3 in known) && !seen[$1]++ { print $1 "\t" $3 }' "$CrosslinkTable" "$CrosslinkTable")
+  fi
   while IFS= read -r s; do
     if [[ -z "$(bam_for_sample "$s")" ]]; then
       echo "sample '$s' from the crosslink table is not among the BAMs selected with -I"
@@ -85,6 +104,17 @@ matched_control_problems() {
   done < <(awk -F $'\t' 'NR>1 {gsub(/\r/,"",$4); if ($4 != "" && !seen[$4]++) print $4}' "$CrosslinkTable")
 }
 
+# Print one line per sample of the crosslink table that is not processed because of its
+# timepoint, such as a typing error ('followup', 'Baseline'). Rows for controls are expected.
+crosslink_warnings() {
+  [[ -n "$CrosslinkTable" ]] || return 0
+  awk -F $'\t' '
+    { sub(/\r$/, "") }
+    NR>1 && $1 != "" && $2 != "baseline" && $2 != "follow-up" && tolower($2) !~ /^controls?$/ {
+      print "sample \047" $1 "\047 in the crosslink table is not processed: its timepoint is \047" $2 "\047, not \047baseline\047 or \047follow-up\047"
+    }' "$CrosslinkTable"
+}
+
 # Print one line per warning (problems the pipeline may survive).
 check_warnings() {
   [[ -f "$Reference.fai" ]] || echo "reference index not found: $Reference.fai"
@@ -92,6 +122,7 @@ check_warnings() {
   if [[ "$UNMET" == "true" && ! -f "$UNMET_BED" ]]; then
     echo "UNMET scores not found: $UNMET_BED; they will be downloaded and converted"
   fi
+  crosslink_warnings
   return 0
 }
 

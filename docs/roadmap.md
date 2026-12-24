@@ -7,18 +7,6 @@ tested on Nibbler against the production baseline (see `docs/nibbler-test.md`).
 Open decisions about current behaviour stay in `docs/known-issues.md`; this file lists work to
 do. Remove an item when it is merged.
 
-## Small follow-ups
-
-- **D14: `isec_to_vcf.py` fails on contigs other than chr1-22, X and Y.** Sort other contigs
-  after `chrY`, by name. See `docs/known-issues.md`.
-- **Make `CircuSNV.sh` executable in git** (`git update-index --chmod=+x CircuSNV.sh`). It is
-  stored as 100644, so a `chmod +x` on the cluster shows up as a local change and blocks
-  `git pull`.
-- **Extend `.gitignore`** with the files that live in the installation directory but are not
-  in git: `env/`, `MNVista`, `MNV_PoN_No_overlap_new.txt`, `hg38_genome.UNMET_bin10bp.bed`,
-  `PoN/`, the Slurm logs (`*.out`, `*.err`), and test output directories (`new_output*/`,
-  `old_output*/`). The repository is public: a `git add .` on the cluster must not pick them up.
-
 ## Features
 
 ### Reuse the caller output of an earlier run
@@ -50,7 +38,8 @@ the reasoning in the commit message and a Nibbler comparison that shows the effe
 
 Starting points from `docs/known-issues.md`: K1 strand-bias default, K2 UNMET threshold,
 K5 matched-control filtering, K6 PoN percentage, D8 Mutect2 FILTER column, D9 shared PoN work
-directory, D11 two annotation steps. Also the order of the steps (for example where PoN, UNMET
+directory, D11 two annotation steps, and D17-D24 (detection limits, indels, overlapping mates,
+annotation of neighbouring SNVs). Also the order of the steps (for example where PoN, UNMET
 and post-filtering happen) and whether every caller-specific filter is still needed.
 
 ## Iteration: speed and resources

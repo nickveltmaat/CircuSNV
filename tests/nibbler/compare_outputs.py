@@ -14,7 +14,8 @@ compared as a multiset of records, so record order does not matter:
 
 Volatile lines are ignored and counted: VCF '##' header lines whose key mentions a
 date or command (fileDate, *Command, GATKCommandLine, ...) and header-like lines or
-Excel rows that contain a date, a time, an absolute path or the word 'command'.
+Excel rows that contain a date, a time, an absolute path or the word 'command'. Rows of the
+Excel sheets with variants (Variant, Gene, Sheet1) are always compared.
 Index files, OpenCRAVAT databases, log files, the README.txt that 'bcftools isec'
 writes (it only records the command line) and the run log directory '.circusnv/' are
 skipped (see --exclude).
@@ -45,6 +46,10 @@ COMMAND_RE = re.compile(r'\bcommand\b', re.IGNORECASE)
 
 TABLE_COLUMNS = ['files', 'same', 'differ', 'only-A', 'only-B', 'skipped',
                  'records-A', 'records-B', 'rec-only-A', 'rec-only-B', 'ignored']
+
+
+# Excel sheets with results: a URL or a slash in an annotation must not hide a variant
+DATA_SHEETS = {'Variant', 'Gene', 'Sheet1'}
 
 
 class ReadError(Exception):
@@ -202,7 +207,7 @@ def read_xlsx_records(path):
                 if not cells:
                     continue
                 joined = '\t'.join(cells)
-                if is_volatile_line(joined):
+                if sheet.title not in DATA_SHEETS and is_volatile_line(joined):
                     ignored += 1
                     continue
                 records[sheet.title + '\t' + joined] += 1
@@ -367,6 +372,9 @@ def main(argv):
 
     if errors:
         print('\nResult: ERROR (%d file(s) could not be compared)' % len(errors))
+        return 2
+    if not sum(row['same'] + row['differ'] for row in stats.values()) and not only_in_a + only_in_b:
+        print('\nResult: ERROR (no files to compare; did the runs produce any output?)')
         return 2
     if differing or only_in_a or only_in_b:
         print('\nResult: DIFFERENT')

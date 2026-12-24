@@ -42,7 +42,9 @@ pythonscript() {
   deactivate_env
 }
 
-# Create the index of a BAM file if it has none (<name>.bam.bai or <name>.bai).
+# Create the index of a BAM file if it has none (<name>.bam.bai or <name>.bai), and rebuild it
+# when it is older than the BAM: an index of an earlier version of the file points to the wrong
+# places, and tools then miss reads without an error.
 # Usage: ensure_bam_index <file.bam> <samtools module>
 ensure_bam_index() {
   local bam=$1
@@ -57,17 +59,22 @@ ensure_bam_index() {
     fi
   done
 
+  if [[ -n "$index" && ! "$bam" -nt "$index" ]]; then
+    echo "BAM index file for ${name} already exists: ${index}"
+    return 0
+  fi
   if [[ -z "$index" ]]; then
     echo "BAM index file for ${name} not found. Creating BAM index..."
-    (
-      load_module "$samtools_module"
-      samtools index "$bam"
-    )
+    index="${bam}.bai"
   else
-    echo "BAM index file for ${name} already exists: ${index}"
-    # Make the index newer than the BAM, so tools do not warn about an outdated index
-    touch "$index"
+    echo "BAM index file for ${name} is older than the BAM. Rebuilding ${index}..."
   fi
+  # Written under another name first, so an interrupted run leaves no half index
+  (
+    load_module "$samtools_module"
+    samtools index "$bam" "${index}.tmp"
+  )
+  mv -f "${index}.tmp" "$index"
 }
 
 # Print a step heading. The run log puts a timestamp in front of every output line.

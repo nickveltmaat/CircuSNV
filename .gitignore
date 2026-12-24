@@ -8,11 +8,28 @@
 *.cram
 *.vcf
 *.vcf.gz
-*.vcf.gz.tbi
+*.tbi
+*.csi
+*.bed
+*.tsv
+*.xlsx
+*.sqlite
 *.log
 results/
 output/
 tmp/
+
+# Installation directory on the cluster: resources, PoN work directory, Slurm logs, test output
+# (no slash at the end: on the cluster these can be symbolic links)
+/env
+/PoN
+/MNVista
+MNV_PoN*.txt
+*.tdf
+*.out
+*.err
+new_output*/
+old_output*/
 
 # Claude Code: persoonlijk, per machine
 .claude/settings.local.json

@@ -25,16 +25,11 @@ else:
 
 #Printing chr contigs in order
 def custom_sort_key(chrom):
-    match = re.match(r'chr(\d+|X|Y)', chrom)
+    match = re.match(r'chr(\d+|X|Y)$', chrom)
     if match:
         value = match.group(1)
-        if value.isdigit():
-            return int(value)
-        elif value == 'X':
-            return 23
-        elif value == 'Y':
-            return 24
-    return chrom
+        return (int({'X': '23', 'Y': '24'}.get(value, value)), chrom)
+    return (25, chrom) #other contigs (chrM, chrUn_...) last, by name
 
 chroms = []
 with open(sys.argv[1]) as infile:

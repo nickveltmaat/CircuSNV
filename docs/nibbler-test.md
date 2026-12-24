@@ -35,6 +35,17 @@ file). Replace `<...>` with your own paths; `<work>` is a directory under your g
 `Result: IDENTICAL` means the new version reproduces the reference. If `python3` is not found
 in step 10, load the Python module that the env was built with first.
 
+## UNMET scores
+
+The UNMET lookup assumes that the score file follows the BED convention: 0-based, end not
+included. In such a file a bin starts at the end of the previous bin; with 1-based, closed bins
+it would start one later. This prints the two counts; the first should be large and the second 0:
+
+    head -n 50000 <install>/hg38_genome.UNMET_bin10bp.bed | awk '{ if ($2 == e) a++; else if ($2 == e + 1) b++; e = $3 } END { print a + 0, b + 0 }'
+
+Checked on 2026-12-24: 95% of the bins start at the end of the previous one, none one later, and
+the usual width (end minus start) is 10.
+
 ## Calls outside the panel
 
 Since the panel restriction (D15 in `docs/known-issues.md`), a run with `-H true` should have no

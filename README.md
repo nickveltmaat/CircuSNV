@@ -94,7 +94,9 @@ The steps in more detail:
    [Mutect2](https://www.biorxiv.org/content/10.1101/861054v1),
    [LoFreq](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3526318/) and
    [SiNVICT](https://pubmed.ncbi.nlm.nih.gov/27531099/) run in parallel on the target
-   regions, each with up to three attempts. The callers differ in how they model errors, so
+   regions, each with up to three attempts. An attempt counts only when every step of it
+   succeeded, so a tool that is killed halfway does not leave a sample with part of its
+   variants. The callers differ in how they model errors, so
    their false positives differ too, while real variants tend to be found by several of them.
 5. **Filtering per caller.** Each caller's calls are filtered on strand bias (the
    forward/reverse ratio of the supporting reads must lie between `-S` and 1/`-S`), read depth
@@ -125,7 +127,8 @@ The steps in more detail:
     regions are removed too. Every removed variant is listed with its reason.
 12. **Matched-control read counts (optional, `-T true`).** For each remaining variant, the
     reference and alternative read counts in the sample's matched control (from the crosslink
-    table) are added. This is information for interpretation; nothing is filtered on it.
+    table) are added, with the same base quality limit as the callers. This is information for
+    interpretation; nothing is filtered on it.
 13. **Final annotation.** The remaining variants are annotated again, to an Excel file and a
     VCF. The second annotation is deliberate: post-filtering loses the layout of the first.
 
@@ -163,7 +166,7 @@ Bioinformatics 2026](https://link.springer.com/article/10.1186/s12859-026-06702-
 - A reference FASTA (hg38; the annotation and UNMET steps assume hg38) with its `.fai` index
   and GATK `.dict`.
 - Tools: GATK 4.3, VarDict Java (`vardict-java`, `teststrandbias.R` and `var2vcf_valid.pl` on
-  `PATH`), SAMtools, BCFtools, HTSlib, LoFreq, bam-readcount, SiNVICT, R, Perl and `bc`; for
+  `PATH`), SAMtools, BCFtools, HTSlib, LoFreq, bam-readcount, SiNVICT, R and Perl; for
   `-U true` also BEDTools, `wget` and IGV (`igvtools`); for `-H true` MNVista, and BEDTools
   when `--mnv-flank-regions` is used.
 - A Python 3 virtual environment `env/` in the installation directory with the packages from
@@ -330,7 +333,8 @@ With a crosslink table, only the samples marked `baseline` or `follow-up` are an
 all baselines, then all follow-ups. Every one of them has to be among the BAMs selected with
 `-I`, and with `-T true` so do the matched controls (they are looked up by name, not
 analysed). Selected BAMs that are not a baseline or follow-up in the table are skipped and
-listed in the log.
+listed in the log. The pre-run checks also report a missing header line, an unknown timepoint
+and, with `-H true`, a follow-up without its baseline.
 
 ### Panel of normals (`-P`)
 
@@ -343,7 +347,8 @@ Either a directory with normal BAMs, from which the blacklist is built as descri
 | chr1 | 9710458 | G | GC |
 
 The panel of normals is built in `PoN/` in the installation directory. That directory is
-shared between runs: remove it before a run with a different set of normals (see
+shared between runs: remove it before a run with a different set of normals, and do not run two
+jobs with `-P` from the same installation at the same time (see
 [docs/known-issues.md](docs/known-issues.md) D9).
 
 ## Output
@@ -351,7 +356,7 @@ shared between runs: remove it before a run with a different set of normals (see
 ```
 <output>/
 ├── <sample>/
-│   ├── <sample>_<Tool>_RAW.vcf         # per caller, after the strand-bias filter
+│   ├── <sample>_<Tool>_RAW.vcf         # per caller, after the strand-bias filter (Mutect2: before)
 │   ├── <sample>_<Tool>.vcf.gz(.csi)    # per caller, all filters, normalised, inside the panel
 │   ├── isec/                           # merged calls (bcftools isec) and PoN-filtered calls
 │   ├── mnvcalling/                     # MNV input and MNVista results (with -H true)
@@ -384,8 +389,10 @@ shared between runs: remove it before a run with a different set of normals (see
 ## Development and testing
 
 The pipeline code lives in `CircuSNV.sh` (entry point) and `lib/` (bash modules, one per
-stage); the Python helpers are in `scripts/`. Changes are tested on the cluster by comparing
-the output with a reference run: see [docs/nibbler-test.md](docs/nibbler-test.md) and
+stage); the Python helpers are in `scripts/`. `bash tests/local/run_tests.sh` tests the pipeline
+functions with stand-in tools and made-up records in about a minute, without a cluster (it needs
+Python with pandas and openpyxl). Changes are then tested on the cluster by comparing the output
+with a reference run: see [docs/nibbler-test.md](docs/nibbler-test.md) and
 [tests/nibbler/compare_outputs.py](tests/nibbler/compare_outputs.py). Open questions about
 intended behaviour are listed in [docs/known-issues.md](docs/known-issues.md), planned work in
 [docs/roadmap.md](docs/roadmap.md), and changes per version in [CHANGELOG.md](CHANGELOG.md).

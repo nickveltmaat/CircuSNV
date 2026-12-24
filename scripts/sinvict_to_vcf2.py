@@ -51,7 +51,7 @@ with open(sys.argv[1]) as infile:
     position = tokens[1]
     ref = tokens[3]
     alt = tokens[5]
-    vaf = round(float(tokens[7])/100, 3)
+    vaf = round(float(tokens[7])/100, 6) #SiNVICT writes a percentage with 6 significant digits
     depth = int(tokens[4])
     mutdp = int(tokens[6])
     SBplus = tokens[8].split('+:',2)[1]

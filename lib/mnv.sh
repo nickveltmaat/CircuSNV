@@ -5,7 +5,7 @@
 # Print the timepoint of a sample in the crosslink table (baseline, follow-up, ...), or nothing.
 sample_timepoint() {
   [[ -n "${CrosslinkTable:-}" && -f "$CrosslinkTable" ]] || return 0
-  awk -v sample="$1" '$1 == sample {print $2; exit}' "$CrosslinkTable"
+  awk -v sample="$1" '{ sub(/\r$/, "") } $1 == sample {print $2; exit}' "$CrosslinkTable"
 }
 
 # Print 'true' when a sample builds its own MNV input from the unfiltered caller VCFs: with
@@ -26,7 +26,7 @@ normalize_for_mnv() {
   local output_vcf=$1
   local label=$2
   shift 2
-  bcftools norm -O v -m -any -f "$Reference" -a --atom-overlaps . -c w "$@" 2>/dev/null | bcftools norm -d all > "$output_vcf.unrestricted" 2>/dev/null
+  bcftools norm -O v -m -any -f "$Reference" -a --atom-overlaps . -c w "$@" | bcftools norm -d all > "$output_vcf.unrestricted"
   restrict_to_regions "$output_vcf.unrestricted" "$output_vcf" "$REGIONS_MNV" "$label"
   rm -f "$output_vcf.unrestricted"
   bgzip -c "$output_vcf" > "$output_vcf.gz"
@@ -129,6 +129,7 @@ mnv_calling() {
             matched_output="$OutputDir/$samplename/mnvcalling/results/matched_control"
             mkdir -p "$matched_output"
             if [[ -n "$ctrl" && -f "$ctrl" ]]; then
+              ensure_bam_index "$ctrl" "$MODULE_SAMTOOLS"
               "$MNVISTA" "$ctrl" "$OutputDir/$samplename/mnvcalling/results/results.vcf" "$matched_output" -T 12 -M 6 -R 100 -F 0 -J 0 -S 10 -N 3 -B 0.95 -P "$PRIOR" -K true
             else
               echo "WARNING: matched control $matched_control is not among the BAMs selected with -I — skipping MNVista"
