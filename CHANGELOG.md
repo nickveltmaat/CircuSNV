@@ -94,6 +94,8 @@ and output files are unchanged unless listed under "Behaviour changes" or "Fixes
 - LoFreq's temporary BAM stayed behind when LoFreq failed.
 - A BAM index older than its BAM was marked as current with `touch`; it is now rebuilt.
 - A half-converted UNMET score file was used by the next run.
+- Building the panel of normals loaded only the BCFtools module in one step; bcftools could then
+  miss the libcrypto library and stop.
 - A sample without variants after the PoN filter stopped with an error; it now ends with
   `NO_MUTS.txt`. Variants on contigs other than chr1-22, X and Y no longer stop a sample (D14).
 - A missing MNV panel of normals (a `--mnv-pon` file that does not exist, with `-H true`)

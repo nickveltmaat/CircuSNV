@@ -55,7 +55,8 @@ prepare_pon() {
     ls "$PON_DIR/"*/*LoFreq.vcf.gz | sed 's/^/ /' > "$PON_DIR/LoFreq-normals.dat"
     ls "$PON_DIR/"*/*SiNVICT.vcf.gz | sed 's/^/ /' > "$PON_DIR/SiNVICT-normals.dat"
     (
-      load_module "$MODULE_BCFTOOLS"
+      # All three modules: BCFtools alone can miss a library that HTSlib brings in (libcrypto)
+      load_modules
       xargs -a "$PON_DIR/Mutect2-normals.dat" bcftools isec -o "$PON_DIR/PoN_Mutect2.txt" -O v -n +1
       xargs -a "$PON_DIR/VarDict-normals.dat" bcftools isec -o "$PON_DIR/PoN_Vardict.txt" -O v -n +1
       xargs -a "$PON_DIR/LoFreq-normals.dat" bcftools isec -o "$PON_DIR/PoN_Lofreq.txt" -O v -n +1
